@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>EZFN Hybrid Skinchanger</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111318; color: #eee; margin: 20px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    input, select, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #333; background: #1c1f26; color: #fff; }
+    button { cursor: pointer; background: #2d6cdf; border-color: #2d6cdf; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .card { background: #1a1d24; border: 1px solid #2b2f3a; border-radius: 8px; padding: 8px; cursor: pointer; text-align: center; }
+    .card img { width: 96px; height: 96px; object-fit: contain; }
+    pre { background: #0b0d10; padding: 10px; border-radius: 6px; max-height: 180px; overflow: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <select id="acc"></select>
+    <select id="slot">
+      <option value="character">Скин</option>
+      <option value="backpack">Рюкзак</option>
+      <option value="pickaxe">Кирка</option>
+      <option value="glider">Дельтаплан</option>
+      <option value="contrail">След</option>
+    </select>
+    <input id="q" placeholder="Поиск (напр. Renegade)" />
+    <button id="find">Найти</button>
+    <button id="check">Проверить профиль</button>
+  </div>
+  <div class="row">
+    <input id="manual" placeholder="Ручной ID (AthenaCharacter:CID_...)" style="min-width:300px" />
+    <button id="equipManual">Надеть по ID</button>
+  </div>
+  <pre id="log">Готово</pre>
+  <div class="grid" id="grid"></div>
+  <script>
+    const PREFIX = { character:'AthenaCharacter:', backpack:'AthenaBackpack:', pickaxe:'AthenaPickaxe:', glider:'AthenaGlider:', contrail:'AthenaSkyDiveContrail:' };
+    const log = (x) => document.getElementById('log').textContent = typeof x === 'string' ? x : JSON.stringify(x, null, 2);
+
+    async function init() {
+      const r = await fetch('/api/accounts').then((r) => r.json());
+      const sel = document.getElementById('acc');
+      sel.innerHTML = r.accounts.map((a) => `<option value="${a.accountId}">${a.displayName} (${a.accountId})</option>`).join('');
+      if (!r.accounts.length) log('В LevelDB Hybrid пока нет аккаунта — сначала войди в EZFN Hybrid.');
+      else log(r);
+    }
+
+    async function loadCatalog() {
+      const slot = document.getElementById('slot').value;
+      const q = document.getElementById('q').value;
+      const r = await fetch(`/api/catalog?slot=${slot}&q=${encodeURIComponent(q)}`).then((r) => r.json());
+      document.getElementById('grid').innerHTML = (r.items || []).map((it) => `
+        <div class="card" onclick="equip('${PREFIX[slot]}${it.id}')">
+          <img src="${it.icon}" loading="lazy" />
+          <div>${it.name}</div>
+          <small>${it.id}</small>
+        </div>`).join('');
+    }
+
+    async function equip(itemId) {
+      const accountId = document.getElementById('acc').value;
+      const slot = document.getElementById('slot').value;
+      const r = await fetch('/api/equip', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId, slot, itemId })
+      }).then((r) => r.json());
+      log(r);
+    }
+
+    document.getElementById('find').onclick = loadCatalog;
+    document.getElementById('slot').onchange = loadCatalog;
+    document.getElementById('equipManual').onclick = () => equip(document.getElementById('manual').value.trim());
+    document.getElementById('check').onclick = async () => {
+      const id = document.getElementById('acc').value;
+      log(await fetch(`/api/state?accountId=${encodeURIComponent(id)}`).then((r) => r.json()));
+    };
+    init().then(loadCatalog);
+  </script>
+</body>
+</html>
